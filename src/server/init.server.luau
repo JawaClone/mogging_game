@@ -1,43 +1,112 @@
 print("[Rojo Server] Server script initialized!")
 
 local Workspace = game:GetService("Workspace")
+local GymManager = require(script:WaitForChild("GymManager"))
 
--- List of model names to anchor and configure collisions
+-- Initialize the Gym system (Strength & Stamina, DataStore saving/loading)
+GymManager.init()
+
+-- List of model names to anchor and configure collisions (case-insensitive sub-string matches)
 local TARGET_MODELS = {
 	["lobby_island"] = true,
 	["poor_world"] = true,
+	["shop_back"] = true,
+	["weightstation"] = true,
+	["gym"] = true,
+	["mat"] = true,
+	["tapete"] = true,
+	["colchoneta"] = true,
+	["plataforma"] = true,
+	["pesa"] = true,
 }
 
--- Function to configure Anchoring and Collisions
-local function configureModelPhysics(instance)
-	print("[Rojo Server] Configuring physics and collisions for: " .. instance.Name)
-	for _, child in ipairs(instance:GetDescendants()) do
-		if child:IsA("BasePart") then
-			-- Anchor all parts so they don't fall or scatter due to gravity
-			child.Anchored = true
-			
-			-- Enable collisions so players don't walk through solid elements
-			local nameLower = string.lower(child.Name)
-			if string.find(nameLower, "water") or string.find(nameLower, "trigger") or string.find(nameLower, "nocollide") or string.find(nameLower, "sensor") then
-				child.CanCollide = false
-			else
-				child.CanCollide = true
+local configuredCount = 0
+
+-- Helper to check if an instance or any of its parents is a target model
+local function isTarget(instance: Instance): boolean
+	local current: Instance? = instance
+	while current and current ~= Workspace do
+		local nameLower = string.lower(current.Name)
+		for target, _ in pairs(TARGET_MODELS) do
+			if string.find(nameLower, string.lower(target)) then
+				return true
 			end
+		end
+		current = current.Parent
+	end
+	return false
+end
+
+-- Helper to configure anchoring and collisions for a specific BasePart
+local function configurePart(part: BasePart)
+	if not part.Anchored then
+		part.Anchored = true
+		configuredCount += 1
+		print("[Rojo Server] Successfully Anchored: " .. part:GetFullName())
+	end
+	
+	-- Enable collisions unless the name suggests it shouldn't collide
+	local nameLower = string.lower(part.Name)
+	if string.find(nameLower, "water") or string.find(nameLower, "trigger") or string.find(nameLower, "nocollide") or string.find(nameLower, "sensor") then
+		part.CanCollide = false
+	else
+		part.CanCollide = true
+	end
+end
+
+-- Monitor workspace descendants
+local function checkAndConfigure(descendant: Instance)
+	if descendant:IsA("BasePart") then
+		if isTarget(descendant) then
+			configurePart(descendant)
 		end
 	end
 end
 
--- Monitor workspace for target models
-local function checkAndConfigure(child)
-	if TARGET_MODELS[child.Name] then
-		configureModelPhysics(child)
+-- Listen to name changes in case objects are renamed dynamically
+local function setupNameListener(instance: Instance)
+	instance:GetPropertyChangedSignal("Name"):Connect(function()
+		checkAndConfigure(instance)
+		for _, desc in ipairs(instance:GetDescendants()) do
+			checkAndConfigure(desc)
+		end
+	end)
+end
+
+-- Monitor descendant addition and set up name change listener
+local function onDescendantAdded(descendant: Instance)
+	-- Debug helper to log any matching objects loaded dynamically
+	local nameLower = string.lower(descendant.Name)
+	if string.find(nameLower, "shop") or string.find(nameLower, "floor") or string.find(nameLower, "piso") 
+		or string.find(nameLower, "pesa") or string.find(nameLower, "weight") or string.find(nameLower, "station")
+		or string.find(nameLower, "gym") or string.find(nameLower, "mat")
+		or string.find(nameLower, "tapete") or string.find(nameLower, "colchoneta") or string.find(nameLower, "plataforma") then
+		local anchoredStatus = if descendant:IsA("BasePart") then ", Anchored: " .. tostring(descendant.Anchored) else ""
+		print("[Rojo Server] Match added: " .. descendant:GetFullName() .. " (" .. descendant.ClassName .. anchoredStatus .. ")")
+	end
+
+	checkAndConfigure(descendant)
+	setupNameListener(descendant)
+end
+
+-- Debug scan existing workspace objects on startup
+print("[Rojo Server] Scanning workspace on startup...")
+for _, desc in ipairs(Workspace:GetDescendants()) do
+	local nameLower = string.lower(desc.Name)
+	if string.find(nameLower, "shop") or string.find(nameLower, "floor") or string.find(nameLower, "piso") 
+		or string.find(nameLower, "pesa") or string.find(nameLower, "weight") or string.find(nameLower, "station")
+		or string.find(nameLower, "gym") or string.find(nameLower, "mat")
+		or string.find(nameLower, "tapete") or string.find(nameLower, "colchoneta") or string.find(nameLower, "plataforma") then
+		local anchoredStatus = if desc:IsA("BasePart") then ", Anchored: " .. tostring(desc.Anchored) else ""
+		print("[Rojo Server] Match found: " .. desc:GetFullName() .. " (" .. desc.ClassName .. anchoredStatus .. ")")
 	end
 end
 
--- Process already existing children in Workspace
-for _, child in ipairs(Workspace:GetChildren()) do
-	checkAndConfigure(child)
+-- Process all existing descendants in Workspace
+for _, descendant in ipairs(Workspace:GetDescendants()) do
+	checkAndConfigure(descendant)
+	setupNameListener(descendant)
 end
 
--- Listen for new children added to Workspace
-Workspace.ChildAdded:Connect(checkAndConfigure)
+-- Listen for new descendants added dynamically to Workspace
+Workspace.DescendantAdded:Connect(onDescendantAdded)
