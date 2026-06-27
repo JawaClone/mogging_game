@@ -18,6 +18,13 @@ local TARGET_MODELS = {
 	["colchoneta"] = true,
 	["plataforma"] = true,
 	["pesa"] = true,
+	["shop_light"] = true,
+	["shop light"] = true,
+	["shoplight"] = true,
+	["cave_store"] = true,
+	["cave_shop"] = true,
+	["cavestore"] = true,
+	["caveshop"] = true,
 }
 
 local configuredCount = 0
@@ -54,11 +61,72 @@ local function configurePart(part: BasePart)
 	end
 end
 
+-- Helper to configure light emitters like shop_light bulbs
+local function configureLightEmitter(part: BasePart)
+	local nameLower = string.lower(part.Name)
+	
+	-- Only process parts named "bulb" or "light" or "lightsource"
+	if string.find(nameLower, "bulb") or string.find(nameLower, "light") or string.find(nameLower, "source") then
+		-- Verify it belongs to a shop_light or similar fixture
+		local parent = part.Parent
+		local isShopLight = false
+		while parent and parent ~= Workspace do
+			local parentNameLower = string.lower(parent.Name)
+			-- Matches if the parent contains 'shop' and 'light', or 'shoplight'
+			if (string.find(parentNameLower, "shop") and string.find(parentNameLower, "light")) 
+				or string.find(parentNameLower, "shoplight") then
+				isShopLight = true
+				break
+			end
+			parent = parent.Parent
+		end
+		
+		if isShopLight then
+			print("[Rojo Server] Programming light for bulb: " .. part:GetFullName())
+			
+			-- 1. Visually make the bulb glow
+			part.Material = Enum.Material.Neon
+			part.Color = Color3.fromRGB(255, 255, 220) -- Warm light color
+			part.CanCollide = false -- Bulb shouldn't block players if they jump into it
+			
+			-- 2. Clean up any existing light objects to avoid duplicates
+			for _, child in ipairs(part:GetChildren()) do
+				if child:IsA("Light") then
+					child:Destroy()
+				end
+			end
+			
+			-- 3. Add SpotLight (directed downward light cone)
+			local spotLight = Instance.new("SpotLight")
+			spotLight.Name = "DownwardSpotLight"
+			spotLight.Brightness = 8
+			spotLight.Range = 60
+			spotLight.Angle = 120
+			spotLight.Face = Enum.NormalId.Bottom
+			spotLight.Shadows = true
+			spotLight.Color = Color3.fromRGB(255, 255, 235)
+			spotLight.Parent = part
+			
+			-- 4. Add PointLight (soft ambient light around the fixture itself)
+			local pointLight = Instance.new("PointLight")
+			pointLight.Name = "SoftAmbientLight"
+			pointLight.Brightness = 3
+			pointLight.Range = 30
+			pointLight.Shadows = false
+			pointLight.Color = Color3.fromRGB(255, 255, 235)
+			pointLight.Parent = part
+			
+			print("[Rojo Server] Light successfully programmed on " .. part.Name)
+		end
+	end
+end
+
 -- Monitor workspace descendants
 local function checkAndConfigure(descendant: Instance)
 	if descendant:IsA("BasePart") then
 		if isTarget(descendant) then
 			configurePart(descendant)
+			configureLightEmitter(descendant)
 		end
 	end
 end
